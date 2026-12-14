@@ -1,0 +1,40 @@
+name: Build & Release Arch Package
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-arch-pkg:
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:base-devel
+      options: --user root
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build & runtime dependencies
+        run: |
+          pacman -Syu --noconfirm --needed clang gcc pkgconf gtk4 ouch
+
+      - name: Create non-root builder user
+        run: |
+          useradd -m builder
+          chown -R builder:builder .
+
+      - name: Build .pkg.tar.zst with makepkg
+        run: |
+          su builder -c "makepkg -fc"
+
+      - name: Publish Release with .pkg.tar.zst
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ./*.pkg.tar.zst
